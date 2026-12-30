@@ -491,6 +491,9 @@ button { cursor: pointer; }
   font-weight: 700;
   color: #5d534d;
 }
+/* O atributo hidden prevalece sobre o display dos componentes. */
+[hidden] { display: none !important; }
+
 .qr-wrap {
   width: 220px;
   height: 220px;
@@ -930,4 +933,3 @@ input, textarea, select, button, dialog {
 }
 .rsvp-closed strong { display: block; font-size: 17px; line-height: 1.6; }
 .rsvp-closed p { max-width: 540px; margin: 10px auto 20px; font-size: 13px; line-height: 1.8; color: var(--muted); }
-.rsvp-closed[hidden], #rsvpForm[hidden] { display: none !important; }

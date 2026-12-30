@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#f6f2eb">
   <meta name="description" content="Lara e Gustavo celebram o amor. Conheça nossa lista de presentes de casamento e contribua com carinho via Pix.">
   <title>Lara & Gustavo | Lista de Presentes</title>
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=20261230-1">
 </head>
 <body>
   <header class="site-header">
@@ -52,7 +52,7 @@
         <div>
           <span class="section-kicker">UM CARINHO QUE FARÁ PARTE DA NOSSA HISTÓRIA</span>
           <h2 id="giftsHeading">Nossa lista de presentes</h2>
-          <p>Sua presença em nosso grande dia já é motivo de muita alegria. Se desejar nos presentear, escolha uma das opções abaixo. Cada gesto será recebido com muito carinho.</p>
+          <p>Sua presença já é um presente para nós! Se quiser contribuir via Pix, escolha uma das opções abaixo. Os presentes são simbólicos e mais de uma pessoa pode escolher o mesmo item.</p>
         </div>
         <span id="giftCount" class="counter" aria-live="polite">Carregando...</span>
       </div>
@@ -83,7 +83,7 @@
       <p id="pixGiftName" class="pix-gift-name"></p>
       <div id="pixAmount" class="pix-amount"></div>
       <div class="qr-wrap"><div id="pixQr" aria-label="QR Code para pagamento com Pix"></div></div>
-      <p class="qr-help">Para nos presentear, escaneie o QR Code ou copie o código abaixo no aplicativo do seu banco.</p>
+      <p class="qr-help" role="status">Para nos presentear, escaneie o QR Code ou copie o código abaixo no aplicativo do seu banco.</p>
       <label class="field-label" for="pixCopyCode">Pix Copia e Cola</label>
       <textarea id="pixCopyCode" rows="3" readonly></textarea>
       <button type="button" id="copyPixBtn" class="button button-primary button-full">
@@ -95,9 +95,9 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.0/dist/umd/supabase.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script id="qrLibrary" async src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="./config.js"></script>
-  <script src="./common.js"></script>
-  <script src="./index.js"></script>
+  <script src="./common.js?v=20261230-1"></script>
+  <script src="./index.js?v=20261230-1"></script>
 </body>
 </html>

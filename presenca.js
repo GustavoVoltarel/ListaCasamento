@@ -1,73 +1,79 @@
 'use strict';
 (function () {
   const app = window.WeddingApp;
-  const form = document.getElementById('rsvpForm');
-  const extraList = document.getElementById('additionalGuests');
-  const addButton = document.getElementById('addGuestButton');
-  const submit = document.getElementById('submitRsvp');
-  const feedback = document.getElementById('rsvpFeedback');
-  const countLabel = document.getElementById('guestCountLabel');
-  const closedNotice = document.getElementById('rsvpClosed');
+  const byId = id => document.getElementById(id);
+  const form = byId('rsvpForm');
+  const extraList = byId('additionalGuests');
+  const addButton = byId('addGuestButton');
+  const submit = byId('submitRsvp');
+  const feedback = byId('rsvpFeedback');
+  const countLabel = byId('guestCountLabel');
+  const setup = byId('rsvpSetup');
+  const title = byId('rsvpFormTitle');
+  const explainer = document.querySelector('.rsvp-explainer');
   const maxAdditional = 10;
   let db = null;
-  let nextIndex = 0;
-  let finished = false;
-  let closed = false;
+  let state = 'loading';
 
-  // Prazo inclusivo: 20/02/2027 é o último dia válido, em Brasília.
-  // A hora do celular afeta somente a interface. O Supabase aplica o bloqueio real.
-  function deadlineReached() {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/Sao_Paulo',
-      year: 'numeric', month: '2-digit', day: '2-digit'
-    }).formatToParts(new Date());
-    const value = Object.fromEntries(parts.map(part => [part.type, part.value]));
-    const dateBR = `${value.year}-${value.month}-${value.day}`;
-    return dateBR >= '2027-02-21';
+  function closeForm() {
+    // Uma resposta em trânsito deve prevalecer sobre a virada do relógio local.
+    if (state === 'finished' || state === 'sending' || state === 'closed') return;
+    state = 'closed';
+    form.hidden = true;
+    setup.hidden = true;
+    byId('rsvpClosed').hidden = false;
+    title.textContent = 'Confirmações encerradas';
+    explainer.hidden = true;
+    document.querySelector('.rsvp-intro h1').textContent = 'Confirmação de presença';
+    document.querySelector('.rsvp-intro p').hidden = true;
+    document.querySelector('.rsvp-deadline').hidden = true;
   }
 
-  function updateDeadlineState() {
-    if (!closed && deadlineReached()) {
-      closed = true;
-      form.hidden = true;
-      closedNotice.hidden = false;
-      submit.disabled = true;
-      addButton.disabled = true;
-      document.getElementById('rsvpFormTitle').textContent = 'Confirmações encerradas';
-      document.querySelector('.rsvp-explainer').hidden = true;
-    }
-    return closed;
+  function canEdit() {
+    if (app.rsvpClosed()) closeForm();
+    return state === 'editing';
   }
 
   function setFeedback(message, error = false) {
     feedback.textContent = message;
     feedback.classList.toggle('error-text', error);
-    feedback.classList.toggle('success-text', !error);
-  }
-
-  function totalGuests() {
-    return 1 + extraList.querySelectorAll('input[data-guest]').length;
+    feedback.classList.toggle('success-text', !!message && !error);
+    if (message) feedback.focus();
   }
 
   function updateControls() {
-    const n = totalGuests();
-    countLabel.textContent = `${n} ${n === 1 ? 'pessoa' : 'pessoas'} nesta confirmação.`;
-    addButton.disabled = n >= maxAdditional + 1 || finished || closed;
+    const rows = [...extraList.children];
+    const n = rows.length + 1;
+    const locked = state !== 'editing';
+    const finished = state === 'finished';
+    form.querySelectorAll('input, button').forEach(control => { control.disabled = locked; });
+    rows.forEach((row, i) => {
+      const label = row.querySelector('label');
+      const input = row.querySelector('input');
+      const remove = row.querySelector('button');
+      input.id = 'extraGuest' + (i + 1);
+      label.htmlFor = input.id;
+      label.textContent = 'Convidado adicional ' + (i + 1) + ' *';
+      remove.setAttribute('aria-label', 'Remover convidado adicional ' + (i + 1));
+      remove.hidden = finished;
+    });
+    countLabel.textContent = n + (n === 1 ? ' pessoa' : ' pessoas') + ' nesta confirmação.';
+    addButton.disabled = locked || rows.length >= maxAdditional;
+    addButton.hidden = finished;
+    submit.hidden = finished;
+    submit.textContent = state === 'sending' ? 'Confirmando...' : 'Confirmar presença';
+    form.setAttribute('aria-busy', String(state === 'sending'));
   }
 
   function addGuest() {
-    if (updateDeadlineState() || totalGuests() >= maxAdditional + 1) return;
-    const index = ++nextIndex;
+    if (!canEdit() || extraList.children.length >= maxAdditional) return;
     const wrapper = document.createElement('div');
     wrapper.className = 'rsvp-guest';
     const field = document.createElement('div');
     field.className = 'field';
     const label = document.createElement('label');
     label.className = 'field-label';
-    label.htmlFor = `extraGuest${index}`;
-    label.textContent = `Convidado adicional ${index} *`;
     const input = document.createElement('input');
-    input.id = label.htmlFor;
     input.type = 'text';
     input.placeholder = 'Nome e sobrenome';
     input.required = true;
@@ -79,14 +85,16 @@
     remove.className = 'button button-subtle';
     remove.type = 'button';
     remove.textContent = 'Remover';
-    remove.setAttribute('aria-label', `Remover convidado adicional ${index}`);
     remove.addEventListener('click', () => {
+      if (!canEdit()) return;
       wrapper.remove();
       updateControls();
       setFeedback('');
+      addButton.focus();
     });
     wrapper.append(field, remove);
     extraList.appendChild(wrapper);
+    setFeedback('');
     updateControls();
     input.focus();
   }
@@ -95,77 +103,61 @@
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (updateDeadlineState() || finished || !db) return;
-    const name = document.getElementById('primaryGuest').value.trim().replace(/\s+/g, ' ');
-    const extras = [...extraList.querySelectorAll('input[data-guest]')]
-      .map(el => el.value.trim().replace(/\s+/g, ' '));
+    if (!canEdit()) return;
+    const clean = el => el.value.normalize('NFC').trim().replace(/\s+/g, ' ');
+    const name = clean(byId('primaryGuest'));
+    const extras = [...extraList.querySelectorAll('input[data-guest]')].map(clean);
     const names = [name, ...extras];
     if (names.some(n => n.length < 2 || n.length > 120)) {
       setFeedback('Preencha o nome completo de todas as pessoas antes de confirmar.', true);
       return;
     }
-    const normalized = names.map(n => n.toLocaleLowerCase('pt-BR'));
-    if (new Set(normalized).size !== normalized.length) {
+    if (new Set(names.map(n => n.toLocaleLowerCase('pt-BR'))).size !== names.length) {
       setFeedback('Há nomes repetidos nesta confirmação. Verifique os convidados.', true);
       return;
     }
-    // Campo invisível para reduzir envios por robôs simples.
-    if (document.getElementById('websiteAddress').value.trim()) return;
+    if (byId('websiteAddress').value.trim()) return;
 
-    submit.disabled = true;
-    addButton.disabled = true;
-    submit.textContent = 'Confirmando...';
+    state = 'sending';
+    updateControls();
     setFeedback('');
     try {
-      // Data/hora é preenchida no banco, não no navegador.
       const { error } = await db.from('rsvp_confirmations').insert({
         primary_guest: name,
         additional_guests: extras
       });
       if (error) throw error;
-      finished = true;
-      form.querySelectorAll('input').forEach(input => { input.disabled = true; });
-      addButton.hidden = true;
-      submit.hidden = true;
+      state = 'finished';
+      title.textContent = 'Presença confirmada';
+      explainer.hidden = true;
       const n = names.length;
-      setFeedback(`Presença confirmada com sucesso para ${n} ${n === 1 ? 'pessoa' : 'pessoas'}! Agradecemos o carinho e esperamos vocês em 13 de março de 2027.`);
+      setFeedback('Confirmamos a presença de ' + n + (n === 1 ? ' pessoa' : ' pessoas') +
+        ' para 13 de março de 2027. Para alterar os nomes, fale com os noivos.');
     } catch (error) {
-      console.error('Erro ao confirmar:', error);
-      if (updateDeadlineState() || /prazo de confirma[cç][aã]o encerrado/i.test(error.message || '')) {
-        closed = true;
-        form.hidden = true;
-        closedNotice.hidden = false;
-        document.getElementById('rsvpFormTitle').textContent = 'Confirmações encerradas';
-        document.querySelector('.rsvp-explainer').hidden = true;
+      state = 'editing';
+      if (app.rsvpClosed() || /prazo de confirma[cç][aã]o encerrado/i.test(error.message || '')) {
+        closeForm();
+      } else if (error.code === '23505') {
+        setFeedback('Já recebemos uma confirmação com esses nomes. Não é preciso enviar de novo. Se precisar de ajuda ou houver pessoas com nomes iguais, fale com os noivos.', true);
+      } else if (error.code === '23514') {
+        setFeedback('Confira se todos os nomes estão completos e sem repetições. Se precisar de ajuda, fale com os noivos.', true);
       } else {
-        setFeedback('Não foi possível salvar sua confirmação. Verifique a conexão e tente novamente. Se o erro persistir, confira se o SQL de confirmação foi executado.', true);
-        submit.disabled = false;
-        addButton.disabled = false;
+        setFeedback('Não conseguimos confirmar sua presença agora. Verifique a conexão e tente novamente. Se o problema continuar, fale com os noivos.', true);
       }
     } finally {
-      submit.textContent = 'Confirmar presença';
       updateControls();
     }
   });
 
+  app.watchRsvpDeadline(closeForm);
+  if (state === 'closed') return;
   try {
-    if (!app.supabaseConfigured()) {
-      document.getElementById('rsvpSetup').hidden = false;
-      submit.disabled = true;
-    } else {
-      db = app.createDb();
-    }
+    db = app.createDb();
   } catch (error) {
-    document.getElementById('rsvpSetup').hidden = false;
-    submit.disabled = true;
-    console.error(error);
+    console.error('Falha ao iniciar a confirmação', error.name);
   }
-  updateDeadlineState();
+  if (db) state = 'editing';
+  setup.hidden = !!db;
+  form.hidden = !db;
   updateControls();
-  // Atualiza até mesmo quando alguém deixa a aba aberta durante a virada do dia.
-  const deadlineTimer = window.setInterval(() => {
-    if (updateDeadlineState()) window.clearInterval(deadlineTimer);
-  }, 60_000);
-  window.addEventListener('focus', updateDeadlineState);
-  document.addEventListener('visibilitychange', updateDeadlineState);
 })();

@@ -98,7 +98,35 @@
     element.classList.toggle('success-text', !isError && !!message);
   }
 
+  // O banco também confere este limite pelo relógio do servidor.
+  const weddingDayFormat = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit'
+  });
+
+  function rsvpClosed() {
+    const parts = weddingDayFormat.formatToParts(new Date());
+    const date = Object.fromEntries(parts.map(part => [part.type, part.value]));
+    return `${date.year}-${date.month}-${date.day}` >= '2027-02-21';
+  }
+
+  function watchRsvpDeadline(onClose) {
+    const check = () => {
+      if (!rsvpClosed()) return;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', check);
+      window.removeEventListener('pageshow', check);
+      document.removeEventListener('visibilitychange', check);
+      onClose();
+    };
+    const timer = window.setInterval(check, 15000);
+    window.addEventListener('focus', check);
+    window.addEventListener('pageshow', check);
+    document.addEventListener('visibilitychange', check);
+    check();
+  }
+
   window.WeddingApp = {
+    rsvpClosed, watchRsvpDeadline,
     config, supabaseConfigured, pixConfigured, createDb, imageUrl, formatMoney, pixCode, setMessage
   };
 })();

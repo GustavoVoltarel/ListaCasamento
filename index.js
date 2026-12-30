@@ -45,6 +45,7 @@
     button.className = 'button button-primary';
     button.type = 'button';
     button.innerHTML = '<span aria-hidden="true">▦</span> Pagar com Pix';
+    button.disabled = !db || !app.pixConfigured();
     button.addEventListener('click', () => openPix(gift));
 
     body.append(title, description, price, button);
@@ -64,31 +65,49 @@
     notice.hidden = !message;
   }
 
-  function openPix(gift) {
-    if (!app.pixConfigured()) {
-      alert('O Pix ainda não foi configurado. Preencha PIX_KEY, PIX_RECEIVER_NAME e PIX_RECEIVER_CITY em config.js.');
-      return;
+  const qrWrap = dialog.querySelector('.qr-wrap');
+  const qrHelp = dialog.querySelector('.qr-help');
+  const qrInstructions = qrHelp.textContent;
+
+  function renderQr(code) {
+    qrTarget.replaceChildren();
+    qrWrap.hidden = true;
+    qrHelp.textContent = 'O QR Code está indisponível. Use o Pix Copia e Cola abaixo no aplicativo do seu banco.';
+    if (typeof window.QRCode !== 'function') return;
+    try {
+      new window.QRCode(qrTarget, {
+        text: code, width: 190, height: 190,
+        colorDark: '#372d32', colorLight: '#ffffff',
+        correctLevel: window.QRCode.CorrectLevel.M
+      });
+      qrWrap.hidden = false;
+      qrHelp.textContent = qrInstructions;
+    } catch (error) {
+      qrTarget.replaceChildren();
+      console.warn('QR Code indisponível', error.name);
     }
+  }
+
+  function openPix(gift) {
     try {
       const code = app.pixCode(gift.amount, gift.id);
       document.getElementById('pixGiftName').textContent = gift.name;
       document.getElementById('pixAmount').textContent = app.formatMoney(gift.amount);
       codeInput.value = code;
       feedback.textContent = '';
-      qrTarget.replaceChildren();
-      if (typeof window.QRCode === 'undefined') {
-        throw new Error('O gerador de QR Code não foi carregado. Verifique a conexão com a internet.');
-      }
-      new window.QRCode(qrTarget, {
-        text: code, width: 190, height: 190,
-        colorDark: '#372d32', colorLight: '#ffffff',
-        correctLevel: window.QRCode.CorrectLevel.M
-      });
+      renderQr(code);
       dialog.showModal();
     } catch (error) {
-      alert('Não foi possível gerar o Pix: ' + error.message);
+      console.error('Falha ao preparar o Pix', error.name);
+      showNotice('Não conseguimos gerar o Pix agora. Tente novamente ou fale com os noivos.');
+      notice.scrollIntoView({ block: 'center' });
     }
   }
+
+  // Em conexões lentas o Pix pode ser aberto antes de a biblioteca chegar.
+  document.getElementById('qrLibrary').addEventListener('load', () => {
+    if (dialog.open && qrWrap.hidden) renderQr(codeInput.value);
+  });
 
   document.getElementById('closePix').addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
@@ -118,7 +137,7 @@
     }
 
     if (!app.supabaseConfigured()) {
-      showNotice('Modo de demonstração: estes são presentes de exemplo. Configure o Supabase e a chave Pix para publicar sua lista real.');
+      showNotice('A lista ainda está em preparação. Estes presentes são apenas exemplos.');
       render(demoGifts);
       return;
     }
@@ -130,16 +149,23 @@
         .order('created_at', { ascending: false });
       if (error) throw error;
       render(data || []);
-      if (!app.pixConfigured()) showNotice('Os presentes estão disponíveis, mas o Pix ainda precisa ser configurado em config.js.');
+      if (!app.pixConfigured()) showNotice('O Pix está temporariamente indisponível. Por favor, fale com os noivos.');
     } catch (error) {
       console.error('Erro ao carregar os presentes:', error);
-      showNotice('Não foi possível carregar a lista agora. Verifique a configuração e tente atualizar a página.');
+      showNotice('Não foi possível carregar a lista agora. Atualize a página ou tente novamente em alguns instantes.');
       counter.textContent = 'Indisponível';
       empty.hidden = false;
       empty.querySelector('h3').textContent = 'Não foi possível carregar os presentes';
       empty.querySelector('p').textContent = 'Tente novamente em alguns instantes.';
     }
   }
+
+  app.watchRsvpDeadline(() => {
+    document.querySelectorAll('a[href="./presenca.html"]').forEach(link => { link.hidden = true; });
+    document.querySelector('.rsvp-banner h2').textContent = 'Confirmações encerradas';
+    document.querySelector('.rsvp-banner p').textContent =
+      'O prazo terminou em 20/02/2027. Para falar sobre sua presença, entre em contato com os noivos.';
+  });
 
   init();
 })();

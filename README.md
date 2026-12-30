@@ -102,3 +102,18 @@ exemplo deste pacote. Nenhuma alteração no banco de dados é necessária.
 
 As imagens originais continuam no Supabase e não precisam ser enviadas novamente.
 Apenas muda a maneira como o navegador as enquadra.
+
+## Confirmação de presença e lista de contribuições
+
+- O formulário em `presenca.html` recebe um titular e até dez acompanhantes. As confirmações ficam disponíveis para os noivos em `confirmacoes.html`.
+- O prazo inclui 20/02/2027 no horário de Brasília. Para alterar a data, atualize os textos das páginas, `common.js`, a política de inserção e o gatilho de prazo no Supabase.
+- A migração `20261230173344_prevent_duplicate_rsvp_groups.sql` já foi aplicada ao banco deste site. É uma atualização incremental que pressupõe a tabela `public.rsvp_confirmations` existente. O índice compara o conjunto completo de nomes, ignorando ordem, diferenças entre maiúsculas e minúsculas e espaços excedentes. Acentos são preservados. Pessoas com nomes idênticos em grupos idênticos precisam falar com os noivos.
+- Para corrigir uma confirmação, os noivos devem editar o registro existente no Supabase. O reenvio com um grupo diferente cria outra confirmação.
+- As contribuições via Pix podem se repetir. Se a biblioteca do QR Code falhar, o Pix Copia e Cola continua disponível.
+
+### Verificação após uma atualização
+
+1. Em ambiente de teste, inclua dez acompanhantes, remova um do meio e confira a numeração. Envie e verifique se os campos e botões ficam bloqueados.
+2. Envie o mesmo grupo em outra ordem e confirme que a contagem permanece igual. Teste também um grupo diferente com um nome em comum.
+3. Simule a virada de 20 para 21 de fevereiro em Brasília. Confira o encerramento no formulário e na página inicial.
+4. Abra um presente com e sem a biblioteca de QR Code. Confira o valor e a cópia do Pix sem efetuar uma transferência.
